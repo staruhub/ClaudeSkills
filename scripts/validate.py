@@ -5,7 +5,8 @@ Usage: python3 scripts/validate.py
 
 Checks per skills/Geek-skills-*/SKILL.md:
   gates (ERROR, exit 1):
-    - frontmatter present with name + description
+    - name matches installed directory, lowercase kebab-case <= 64 chars
+    - description present
     - description <= 1024 chars
     - SKILL.md <= 500 lines
     - no platform-hardcoded paths (/mnt/skills, /mnt/user-data, /home/claude)
@@ -15,7 +16,7 @@ Checks per skills/Geek-skills-*/SKILL.md:
   quality (WARN):
     - SKILL.md > 300 lines (still passing, but over the full-score line)
     - missing 三件套 sections: 验收标准/自查, 不做什么/不用于, 陷阱
-    - name not lowercase kebab-case (Geek-skills- prefix tolerated)
+
     - CVE ids other than whitelisted historical examples
 
 Run scripts/run_routing_evals.py separately for eval-file consistency.
@@ -40,6 +41,8 @@ SANJIANTAO = [
 
 def main() -> int:
     errors, warnings = [], []
+    if not SKILLS:
+        errors.append("no curated skills found")
     for skill_dir in SKILLS:
         name = skill_dir.name
         skill_md = skill_dir / "SKILL.md"
@@ -57,10 +60,10 @@ def main() -> int:
             m_name = re.search(r"^name:\s*(\S+)", body, re.M)
             if not m_name:
                 errors.append(f"{name}: frontmatter missing name")
-            elif not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", m_name.group(1)):
+            elif m_name.group(1) != name.removeprefix("Geek-skills-"):
+                errors.append(f"{name}: name must match the installed directory")
+            elif len(m_name.group(1)) > 64 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", m_name.group(1)):
                 errors.append(f"{name}: frontmatter name not kebab-case: {m_name.group(1)}")
-            elif m_name.group(1) != m_name.group(1).lower():
-                warnings.append(f"{name}: name not all-lowercase ({m_name.group(1)}) — tolerated legacy prefix")
             desc = re.search(r"^description:\s*(.*?)(?=^\w+:|\Z)", body, re.M | re.S)
             if not desc or not desc.group(1).strip():
                 errors.append(f"{name}: frontmatter missing description")
@@ -99,11 +102,7 @@ def main() -> int:
                 if f.name not in haystack:
                     errors.append(f"{name}: orphan file {f.relative_to(skill_dir)}")
 
-    prefix_warns = [w for w in warnings if "tolerated legacy prefix" in w]
-    warnings = [w for w in warnings if "tolerated legacy prefix" not in w]
     print(f"validated {len(SKILLS)} skills")
-    if prefix_warns:
-        print(f"NOTE  {len(prefix_warns)} skills use legacy 'Geek-skills-' capitalized prefix (governance decision pending)")
     for w in warnings:
         print(f"WARN  {w}")
     for e in errors:
