@@ -40,7 +40,7 @@ export function Access({ lang }: { lang: Lang }) {
             </div>
           ))}
           <div className="px-4 py-3 text-[11px] leading-[1.5] text-[#16161a]/40">
-            {pick(lang, '* 删除受守卫：每个破坏性动作都需要显式确认。', '* Deletion is guarded — every destructive action requires explicit confirmation.')}
+            {pick(lang, 'C 盘分析工具只读取文件信息，不执行删除。', 'Disk analysis reads metadata only. It cannot delete files.')}
           </div>
         </div>
       </div>

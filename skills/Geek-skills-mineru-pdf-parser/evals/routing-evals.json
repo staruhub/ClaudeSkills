@@ -1,0 +1,41 @@
+[
+  {
+    "id": "miner-01",
+    "prompt": "帮我把一批扫描版教材整理为 Markdown，保留公式和表格。文件全是 PDF。",
+    "should_trigger": true,
+    "reason": "complex extraction"
+  },
+  {
+    "id": "miner-02",
+    "prompt": "用 MinerU 给 RAG 知识库提取论文图表，输出 JSON。",
+    "should_trigger": true,
+    "reason": "structured extraction"
+  },
+  {
+    "id": "miner-03",
+    "prompt": "一份 29 页的 PDF 转完只剩开头几页，看看 MinerU 哪里配错了。",
+    "should_trigger": true,
+    "reason": "coverage verification"
+  },
+  {
+    "id": "miner-04",
+    "prompt": "把两份 PDF 合并一下，单独导出第 3 页。",
+    "should_trigger": false,
+    "reason": "file operations",
+    "route_to": "none"
+  },
+  {
+    "id": "miner-05",
+    "prompt": "概括这份 PDF 的摘要，一句话就行。",
+    "should_trigger": false,
+    "reason": "simple reading",
+    "route_to": "none"
+  },
+  {
+    "id": "miner-06",
+    "prompt": "把这个 Word 文件转为 Markdown。",
+    "should_trigger": false,
+    "reason": "non-PDF",
+    "route_to": "none"
+  }
+]

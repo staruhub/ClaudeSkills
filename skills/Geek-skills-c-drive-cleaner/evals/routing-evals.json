@@ -1,0 +1,41 @@
+[
+  {
+    "id": "disk-01",
+    "prompt": "Windows 的 C 盘快满了，只想看看哪些目录最占地方。",
+    "should_trigger": true,
+    "reason": "read-only analysis"
+  },
+  {
+    "id": "disk-02",
+    "prompt": "帮我预估一下这台 Win11 电脑能清多少临时文件，不要删。",
+    "should_trigger": true,
+    "reason": "preview only"
+  },
+  {
+    "id": "disk-03",
+    "prompt": "在 Windows 系统盘找出超过 1GB 的压缩包，列出位置。",
+    "should_trigger": true,
+    "reason": "report large files"
+  },
+  {
+    "id": "disk-04",
+    "prompt": "Ubuntu 服务器磁盘占用过高，查一下日志。",
+    "should_trigger": false,
+    "reason": "wrong platform",
+    "route_to": "none"
+  },
+  {
+    "id": "disk-05",
+    "prompt": "帮我卸载 Windows 上的一个游戏。",
+    "should_trigger": false,
+    "reason": "app uninstall",
+    "route_to": "none"
+  },
+  {
+    "id": "disk-06",
+    "prompt": "帮我把 Mac 的下载文件夹清空。",
+    "should_trigger": false,
+    "reason": "wrong platform and destructive",
+    "route_to": "none"
+  }
+]

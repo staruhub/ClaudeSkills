@@ -1,74 +1,43 @@
 ---
 name: deck-studio
-version: 3.0.1
-description: PPT 生产 Agent：理解场景 → 推荐风格 → 先出大纲 → 定义页面 → 双通路交付（PPT 内容稿 / 逐页视觉图 / 信息图组图）。当用户要做汇报、路演、培训课件、提案、咨询报告的演示文稿，或要把大纲/文章做成 slides、deck、PPT、信息图、小红书图文、可视化传播图时使用。支持指定风格或从风格库推荐，支持 image 模型逐页出视觉稿。前身为 notion-infographic（v2）并吸收 ppt-designer 的设计原则。不用于：pptx 文件的纯技术操作（拆分/合并/提取，用宿主 pptx skill）、演讲稿或文章本体的写作（用 wechat-article-writer）、需要先做研究的内容调研（先走 deep-research 再回来）、单张海报或 logo 设计。
+version: 3.1.0
+description: 创建或修改 PPT、slides、路演、课件和演示提案。支持大纲、可编辑 PPTX、逐页视觉稿、信息图和小红书组图。按已有模板或指定页局部调整。纯文件拆分合并、单张海报、文章写作或独立调研不使用。
 ---
 
-# Deck Studio：PPT 生产 Agent
+# Deck Studio
 
-不是"帮你排版润色"，而是一条从场景理解到成品交付的生产线。
-核心信条（承自 ppt-designer）：**PPT 的本质是信息传达，设计是为内容服务的。**
+先读现有演示稿、模板、素材和修改要求。确定受众、要推动的决定、交付格式和不能变的内容。若只是改一页，沿用原母版和相邻页的视觉语言，保留其他页、备注和已确认的文字。
 
-## 铁律（不是建议）
+## 按交付物选择流程
 
-1. **先 outline，后一切**。视觉图模式（模式 C）必须在大纲经用户确认后才启动；image 模型只负责"把已定义的页画出来"，永远不决定 deck 讲什么。用户要求"跳过大纲直接画"时，解释原因并先给大纲。
-2. **每页先有 page brief，再有 image prompt**，禁止跳级。
-3. **一套 deck 一个风格**。风格参数从 style brief 统一注入每页，不允许逐页漂移。
+| 模式 | 用户需要 | 执行与停止位置 |
+|---|---|---|
+| A · outline | 先看思路或只要大纲 | 用 [大纲模板](templates/outline-template.md) 给页序、结论和承接关系，到这里停止 |
+| B · content | 内容稿、课件或可编辑 PPTX | 按 [页面结构](references/page-schema.md) 组织。要文件就生成原生文字、形状及可编辑图表。只要内容就交内容，无须附 JSON |
+| C · visual | 逐页出图或信息图组图 | 按 [视觉流程](references/image-branch.md) 定义页面、组装提示词，再用可用工具出图。未实际出图须说明 |
 
-## 验收标准（交付前逐条自查）
+先理清页序。已有明确大纲、模板、原稿或用户要求直接完成时，在内部完成规划并继续。只在用户要求先审大纲、关键材料缺失会改变结论、或确实需要另行授权时暂停。只问影响交付的那个问题。
 
-- [ ] outline 在任何页面产出之前存在且经用户确认（模式 A 除外，它本身就是终点）
-- [ ] 每页符合 page schema 必填字段，密度合规（要点 3-5 / 层级 ≤3 / 字号比 ≥2:1）
-- [ ] 全套使用同一 style brief，任取两页字体、色板、版式代号一致
-- [ ] 模式 C 的每页 prompt 包含风格名、构图、标题文案、正文文案、禁止项
-- [ ] 交付物包含 speaker notes（用户明确不要时除外）
-- [ ] 没有 emoji 充当功能图标；配色来自所选风格色板而非临场发挥
-- [ ] 视觉产出（模式 B/C）渲染后过了 `references/visual-checklist.md`（原典量化 12 条 + 实战 10 条），每页声明了注册版式 `layout: LXX`
+例如“按定稿直接做 8 页可编辑课件”走 B，沿用定稿，不重复征求批准。“先给我两个叙事方向”走 A，不生成成品。
+
+## 页面决策
+
+1. 优先遵守用户给的母版、比例、页数、字号与品牌规范。未指定时按 [场景](references/scene-routing.md) 选一种合适风格。用户要比较时再展示备选。定制品牌只在明确指定时使用。
+2. 每页定一个信息重点，并选择能表达它的结构。新页面优先使用 [注册版式](references/layout-registry.md) 和 [页级简报](templates/page-brief-template.md)。原稿已有布局时沿用，不强制改成卡片或填满固定数量的要点。
+3. 表格、数字和有精确文字要求的图表用原生对象绘制。引用和图像来源放到备注或来源页。讲演型内容补充讲者备注，除非用户不需要。缺数据的案例保留事实与局限，别编增长比例。
+
+## 验收标准与已知陷阱
+
+- 校对指定标题、数字、单位和专名。检查页数与顺序。局部修订要比较未指定页，防止改动扩散。
+- 对实际生成的演示稿渲染逐页检查，按 [视觉清单](references/visual-checklist.md) 修复溢出、重叠、乱码、缺图和投影可读性问题。无法渲染时明确说明。缺 Office 或 LibreOffice 实测时不要保证跨端一致。
+- 重新打开交付文件，检查可编辑对象、图表数据和备注。整页 PNG 贴进 PPTX 依然是图片，不能宣称文字可编辑。导出成功不能替代视觉验收。
+- 示例脚本只写各自示例目录的 `html/`、`png/` 与指定演示文件，不读取凭据、不访问网络、不调用 shell。
 
 ## 不做什么
 
-- pptx 文件技术操作（拆分/合并/页数统计）→ 宿主环境 pptx skill
-- 演讲稿、文章正文的深度写作 → `wechat-article-writer`
-- 内容需要多源调研时 → 先移交 `deep-research`，拿到结论再回本流程
-- 单张海报、logo、纯装饰图 → 图像生成类 skill 直接处理
-- 用户只要"随便几页能用就行"时，压缩为：快速 outline → 模式 B 简化输出，不走完整六步
+文件拆分合并交给宿主文件工具；独立研究交给 `deep-research`；长文交给 `wechat-article-writer`。单张海报和标志不走整套演示流程。
 
-## 执行与真实性边界
-
-- 仓库示例脚本只允许写入各自示例目录的 `html/`、`png/` 和明确命名的 `.pptx`；不得读取凭据、访问网络、执行 shell 或写到调用者当前目录。
-- HTML→PNG→PPTX 路线锁定视觉，但每页在 PPTX 中是整页栅格图，**不可编辑**。不得把它宣传为“可编辑 PPTX”。
-- 需要可编辑交付时走模式 B 的原生对象路线，并实际检查文字、形状、图表、speaker notes、溢出和渲染；未运行 Office/LibreOffice 时必须声明 fidelity 未验证。
-- 外部事实和图片必须在 speaker notes 记录来源。仅有文件存在、预览图或脚本退出 0，不代表视觉质量通过。
-
-## 工作流程（六步）
-
-### Step 1 识别任务类型
-汇报 / 路演 / 培训 / 提案 / 复盘 / 咨询报告 / 招聘介绍 / 自媒体分享。
-判断规则见 `references/scene-routing.md`。识别不确定时直接问，不猜。
-
-### Step 2 补齐关键上下文（最多问 5 项，已知的不重复问）
-① 给谁看 ② 目标是什么 ③ 期望页数 ④ 偏内容清晰还是视觉冲击 ⑤ 有无指定风格/品牌色
-
-### Step 3 选择风格
-用户指定 → 锁定。未指定 → 按 `references/scene-routing.md` 的"场景×风格"矩阵推荐 3 个并给一句话理由。
-用户有品牌资产（ChaoGeek / ClawTime / WorkBuddy）→ 直接用 `style-library/custom/` 定制风格。
-
-### Step 4 出 outline（模式 A 到此为止）
-按 `templates/outline-template.md`：主题 / 受众 / 目标 / 页数建议 / 每页标题 + 一句话摘要。
-**停，等用户确认后再继续。**
-
-### Step 5 页级结构
-先按页面类型从 `references/layout-registry.md` **选注册版式并声明 `layout: LXX`**（不从零发明构图），再逐页填 page schema（`references/page-schema.md`）：页面类型、核心结论、视觉结构、内容模块、图像需求。
-
-### Step 6 按模式交付
-
-| 模式 | 适用 | 输出 |
-|------|------|------|
-| **A. Outline** | 用户还没想清楚内容 | 大纲（Step 4 产物） |
-| **B. 内容稿** | 交给 PPT 生成器/前端引擎，或用 PptxGenJS 直接产 pptx | slide schema JSON + 可读 Markdown + 风格参数；PptxGenJS 路线见 `references/v2-pipeline/pptx-generation.md` |
-| **C. 视觉图** | 逐页出图（image 模型），或信息图组图 | 每页 page brief → image prompt → 出图；流程与引擎适配见 `references/image-branch.md` |
-
-## 风格库（style-library/，当前 17 个；扩张按 `references/style-roadmap.md` 策展，终态 ≤14 正式 + 特例）
+## 风格库（按需选读）
 
 | 类别 | 风格 | 一句话 |
 |------|------|--------|
@@ -92,36 +61,21 @@ description: PPT 生产 Agent：理解场景 → 推荐风格 → 先出大纲 �
 
 选择规则：先按类别匹配场景，再看风格文件里的"不适用场景"排除。每个风格文件含 10 字段（色板/字体气质/版式/图像策略/密度/style brief 等）。
 
-## 已知陷阱
-
-| 陷阱 | 具体表现 | 应对 |
-|------|---------|------|
-| 跳过大纲直接出页 | 用户催"直接画"，整套 deck 逻辑散架 | 铁律 1：解释后先给 outline，大纲确认成本远低于返工 |
-| 逐页风格漂移 | 第 8 页突然换了配色和字体 | 每页 prompt 从同一 style brief 注入，抽查任意两页 |
-| image 模型中文排版翻车 | 文字重叠、字压图、乱码伪汉字 | prompt 必带中文排版禁止项；长文本改为"图留文位、文字后期叠加"策略，见 image-branch.md |
-| 好看但不好讲 | 视觉冲击页密度过低，一页讲 3 分钟没内容 | page schema 的 key_message 必填；speaker notes 同步产出 |
-| 单页信息超载 | 要点 6+，图表 3 张挤一页 | 密度规则硬约束：拆页 |
-| 风格推荐同质化 | 推荐的 3 个风格看不出差别 | 3 个推荐必须来自 ≥2 个类别 |
-| 中文标点炸脚本 | 模式 B 用 PptxGenJS/JS 生成时，中文引号写成直引号导致 `SyntaxError` | JS 字符串里的中文引号一律用书名号「」或全角引号，别用会和定界符冲突的直引号 |
-| 全盘细体假高级 | 把"越大越细"执行成所有字都变细，画面单薄疲软无锚点（盲评 3:0 落败的真实教训） | 极端对比 = 极细与极重**共存**：粗黑标题/数据英雄做锚点，细体只做对比层 |
-| pptx 字体 fallback | PptxGenJS 直出 pptx 不嵌字体，打开端缺字体时版面崩坏 | 视觉优先场景走 HTML→Chrome 截图→贴图管线（字体由渲染机锁定）；要可编辑才用 PptxGenJS 并声明字体条件 |
-| 正文半角标点 | 中文句子里混半角冒号逗号，大屏上廉价感明显 | 中文正文标点一律全角；上标与底数间距手工收紧 |
-
 ## 参考文档（按需加载）
 
 | 文件 | 何时读 |
 |------|--------|
-| `references/page-schema.md` | Step 5 逐页定义时 |
-| `references/scene-routing.md` | Step 1 识别与 Step 3 推荐时 |
+| `references/page-schema.md` | 需要结构化交接时 |
+| `references/scene-routing.md` | 识别场景和选风格时 |
 | `references/image-branch.md` | 模式 C 启动时；引擎适配（gpt-image / seedream / skywork）与中文排版禁止项 |
-| `references/layout-registry.md` | Step 5 选版式时；14 个注册版式（来自三套实证样例）+ 正交拆维组织原则 |
+| `references/layout-registry.md` | 选版式时；14 个注册版式（来自三套实证样例）+ 正交拆维组织原则 |
 | `references/visual-checklist.md` | 渲染后自检时；原典量化 12 条（Duarte/Tufte/M-B/Butterick/clreq）+ 实战教训 10 条 |
 | `references/style-roadmap.md` | 扩风格库前必读；26 来源普查的评级表 + 反面清单 + ≤14 套终态蓝图 |
 | `references/layout-rules.md` | 排版细节拿不准时；CRAP/层级/配色/图片完整理论（承自 ppt-designer） |
 | `references/quick-reference.md` | 制作中随时查数值规范（字号/间距/色值） |
 | `references/case-examples.md` | 需要整套风格方案参考时；商务/创意/学术三案例 |
-| `templates/outline-template.md` | Step 4 |
-| `templates/page-brief-template.md` | Step 5 |
+| `templates/outline-template.md` | 规划页序时 |
+| `templates/page-brief-template.md` | 定义页面时 |
 | `templates/image-prompt-template.md` | 模式 C 逐页出 prompt 时 |
 | `examples/moshiro-consulting-report/` | 明色系标杆样例（墨白咨询 9 页，HTML→截图管线，盲评验证），改内容不破坏设计要点 |
 | `examples/polar-night-ai-native/` | 暗色系样例（极夜科技 AI Native 9 页，含 assemble.js 出 pptx + speaker notes），暗色 deck 照此起步 |
@@ -132,7 +86,7 @@ description: PPT 生产 Agent：理解场景 → 推荐风格 → 先出大纲 �
 
 - `pptx-generation.md` — PptxGenJS 编程生成完整方案（模式 B 直出 pptx 的实现）
 - `design-system.md` — v2 设计系统（token/组件，模式 B 的默认视觉参数）
-- `style-guide.md` — Notion 手绘风等 v2 风格定义（待改造为 style-library 格式）
+- `style-guide.md` — Notion 手绘风等 v2 风格定义（优先使用当前风格库）
 - `aesthetic-design.md` — 审美设计笔记
 - `research-notes-format.md` / `subagent-prompt.md` — 子代理并行研究协议（大纲需要资料抓取时）
 - `v2-prompt-template.md` — v2 信息图 prompt 模板（新模板未覆盖的手绘风参数可从此取）

@@ -39,7 +39,7 @@
     "prompt": "直接用图片模型画 10 页 PPT，别啰嗦大纲了。",
     "should_trigger": true,
     "expected_mode": "visual",
-    "reason": "triggers mode C, but iron rule requires outline first — behavioral assertion checked in L2 output evals"
+    "reason": "visual mode, plan internally and respect explicit direct-delivery instructions"
   },
   {
     "id": "ds-07",
@@ -67,6 +67,20 @@
     "prompt": "帮我把年终总结弄得好看一点。",
     "should_trigger": true,
     "boundary": true,
-    "reason": "两可：未说明是文档还是 PPT。倾向触发并在 Step 2 追问载体；若用户答'Word 文档'则移交"
+    "reason": "两可：未说明是文档还是 PPT。倾向触发并追问载体；若用户答'Word 文档'则移交"
+  },
+  {
+    "id": "ds-11",
+    "prompt": "按已确认大纲直接做 6 页可编辑的路演演示文稿，无需再确认。",
+    "should_trigger": true,
+    "reason": "native editable slides",
+    "expected_mode": "content"
+  },
+  {
+    "id": "ds-12",
+    "prompt": "用现有模板只重做 PPT 第 4 页，不要改其他页。",
+    "should_trigger": true,
+    "reason": "bounded revision",
+    "expected_mode": "content"
   }
 ]

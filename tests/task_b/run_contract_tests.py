@@ -547,15 +547,21 @@ def deck_generate_all() -> dict[str, Any]:
     }
 
 
+def deck_env() -> dict[str, str]:
+    # Copies in temp directories cannot discover this suite's node_modules.
+    env = os.environ.copy()
+    locations = [str(Path(__file__).resolve().parent / "node_modules"),
+                 env.get("NODE_PATH"), env.get("CODEX_PRIMARY_RUNTIME_NODE_MODULES")]
+    env["NODE_PATH"] = os.pathsep.join(p for p in locations if p)
+    return env
+
+
 def deck_missing_png_fails() -> dict[str, Any]:
     source = DECK / "examples" / "polar-night-ai-native"
     with tempfile.TemporaryDirectory(prefix="deck-invalid-") as raw:
         target = Path(raw) / "polar-night-ai-native"
         shutil.copytree(source, target)
-        env = os.environ.copy()
-        node_modules = env.get("CODEX_PRIMARY_RUNTIME_NODE_MODULES")
-        if node_modules:
-            env["NODE_PATH"] = node_modules
+        env = deck_env()
         result = run(["node", str(target / "assemble.js")], target, env=env)
         require_exit(result, "nonzero")
         assert "missing rendered page" in result["output"]
@@ -568,10 +574,7 @@ def deck_full_composition(artifact_dir: Path) -> dict[str, Any]:
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(source, target)
-    env = os.environ.copy()
-    node_modules = env.get("CODEX_PRIMARY_RUNTIME_NODE_MODULES")
-    if node_modules:
-        env["NODE_PATH"] = node_modules
+    env = deck_env()
     generate = run(["node", str(target / "generate.js")], target, env=env)
     require_exit(generate, 0)
     render = run(
@@ -629,6 +632,8 @@ def secret_scan() -> dict[str, Any]:
     seen: set[Path] = set()
     for root in scan_roots:
         for path in root.rglob("*"):
+            if "node_modules" in path.parts:
+                continue
             path = path.resolve()
             if path in seen or not path.is_file():
                 continue
@@ -648,9 +653,16 @@ def secret_scan() -> dict[str, Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--artifact-dir", required=True, type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--artifact-dir", type=Path)
+    parser.add_argument("--require-complete", action="store_true", help="Fail on blocked cases")
     args = parser.parse_args()
+    if not __debug__:
+        parser.error("Assertions must be enabled to run contract tests")
+    if args.artifact_dir is None:
+        args.artifact_dir = Path(tempfile.mkdtemp(prefix="skill-contracts-"))
+    if args.output is None:
+        args.output = args.artifact_dir / "summary.json"
     args.output = args.output.resolve()
     args.artifact_dir = args.artifact_dir.resolve()
     args.artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -704,7 +716,7 @@ def main() -> int:
         if case["error"]:
             print(f"     {case['error']}")
     print(f"summary: {args.output}")
-    return 1 if failed else 0
+    return 1 if failed or (args.require_complete and blocked) else 0
 
 
 if __name__ == "__main__":

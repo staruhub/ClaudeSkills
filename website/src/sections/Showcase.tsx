@@ -1,4 +1,4 @@
-import { pick, heroStats } from '../content'
+import { pick, heroStats, routingCount } from '../content'
 import type { Lang } from '../content'
 
 function Badge({ n }: { n: string }) {
@@ -81,10 +81,10 @@ export default function Showcase({ lang }: { lang: Lang }) {
         <div className="absolute bottom-5 left-6 right-5 flex items-end justify-between gap-4">
           <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
             <span className="text-[44px] sm:text-[52px] font-light leading-none tracking-[-0.03em] text-white" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-              91
+              {routingCount}
             </span>
             <p className="max-w-[240px] pb-1 text-[12.5px] leading-snug text-white/90">
-              {pick(lang, '条 schema 与冲突用例全部通过：10 个 skill，0 路由冲突。', 'schema & conflict cases passed — 10 skills, 0 routing conflicts.')}
+              {pick(lang, '条路由记录，覆盖 13 个技能的触发条件与边界。', 'routing records covering triggers and boundaries for 13 skills.')}
             </p>
           </div>
           <a href="#evidence" className="mb-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/50 text-white transition-all duration-300 group-hover:bg-white group-hover:text-[#16161a]">

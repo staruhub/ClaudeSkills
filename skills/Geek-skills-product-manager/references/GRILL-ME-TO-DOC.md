@@ -15,7 +15,7 @@ the product.
 - `ready-for-draft`: all completion-gate fields are true.
 - `awaiting-approval`: a PRODUCT-DOC draft exists and the only next decision is
   whether the user approves it.
-- `approved`: the user explicitly approved the draft or supplied final edits.
+- `approved`: the user explicitly approved the latest draft. Edits need a new approval.
 - `stopped`: final PRODUCT-DOC and decision log were delivered; implementation
   remains disallowed.
 
@@ -35,8 +35,13 @@ Before the first question:
 4. Answer from evidence when evidence is sufficient. Ask only for a decision
    that cannot be resolved from the repository.
 
-If no repository is available, record `evidence_unavailable` with the reason
-and continue from user-provided material. Do not pretend evidence was read.
+Record an assistant `evidence_read` event before the first question or draft.
+Its `paths` array lists each read file’s `path` and `sha256` as recorded in state.
+If there is no repository, continue from the user’s material. In this case use
+one evidence entry with only `kind: evidence_unavailable` and a nonempty
+`summary` explaining why. Log an assistant `evidence_unavailable` event with
+that same text in `reason`. Omit paths and hashes. Never combine this fallback
+with repository-sourced decisions, file evidence, or an `evidence_read` event.
 
 ## One-question turn contract
 
@@ -149,6 +154,17 @@ reconstruction with one question. Never silently restart.
   current single decision.
 - Validation failure: do not draft or approve. Fix the state/transcript first.
 
-Validate with:
+Validate a session with:
 
 `python3 scripts/validate_grill_session.py --state grill-state.json --transcript transcript.json --product-doc PRODUCT-DOC.md`
+
+Use session-relative resume paths inside the transcript directory. Set the
+latest draft and final events' `artifact_path` to the respective paths in
+`product_doc`. Include the session ID in the document. Version 1.3.0 requires
+a complete draft with all sections. Older 1.2.0 sessions may use a draft receipt.
+
+Omit `--product-doc` before drafting. While awaiting approval, pass the draft
+marked `Approved by user: false`. After approval, pass the complete document
+marked `Approved by user: true`. The `stopped` state also needs the final
+delivery event. New sessions use skill version `1.3.0`. Saved `1.2.0` sessions
+remain readable.

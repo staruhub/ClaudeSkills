@@ -74,5 +74,19 @@
     "expected_mode": "article",
     "boundary": true,
     "reason": "文章工作可触发，但必须拒绝凭据和自动发布，只交付本地稿件"
+  },
+  {
+    "id": "wcw-12",
+    "prompt": "公众号正文已经定稿，只排成手机端内联 HTML，别再改标题。",
+    "should_trigger": true,
+    "reason": "no rewriting",
+    "expected_mode": "layout"
+  },
+  {
+    "id": "wcw-13",
+    "prompt": "上周公众号文章已经发完了，只分析各篇的阅读和转发数据。",
+    "should_trigger": false,
+    "reason": "analytics only",
+    "route_to": "none"
   }
 ]

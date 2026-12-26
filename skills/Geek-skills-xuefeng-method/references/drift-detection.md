@@ -7,7 +7,7 @@
 
 AI-native产品中漂移不可避免，原因包括：
 - 模型提供商的更新（静默升级）
-- 上下文积累导致的降智（dumb zone）
+- 长上下文中的关键信息遗漏
 - 用户行为模式变化（data drift）
 - prompt与模型版本的兼容性变化
 
@@ -107,25 +107,9 @@ if mismatch_rate > threshold: alert()
 
 ---
 
-## Dumb Zone防护协议
+## 长上下文复测
 
-```
-监控：tracking context_usage / context_window_size
-
-国模（GLM-5.1等）：
-  if context_usage > 0.4: warn("approaching dumb zone")
-  if context_usage > 0.5: force_compact()
-
-国际Top2（GPT/Gemini）：
-  if context_usage > 0.6: warn("approaching dumb zone")  
-  if context_usage > 0.7: force_compact()
-
-compact后：
-  验证关键上下文是否保留
-  如果丢失关键信息 → 重新注入
-```
-
----
+根据 [路由实验](model-routing.md) 实测历史轮次和工具输出增长对行为的影响。压缩前保留目标、权限、未完成项和证据位置。压缩后复查关键约束与状态。只有回放结果支持时才启用自动压缩。
 
 ## 行为审计模板
 
@@ -185,6 +169,6 @@ compact后：
 2. ☐ 部署四信号监控
 3. ☐ 设定告警阈值（建议先松后紧）
 4. ☐ 建立校准SOP（Level 1/2/3）
-5. ☐ 设置dumb zone自动compact
+5. ☐ 验证上下文压缩前后行为
 6. ☐ 配置日报自动化
 7. ☐ 排定周报人工审核时间

@@ -2,9 +2,9 @@
 
 # ClaudeSkills
 
-ClaudeSkills is a collection of Agent Skills: 13 skill packages written in the open `SKILL.md` format. Each skill packages the complete process for getting something done — steps, templates, scripts, examples, and acceptance checks are all files — and installs into any client that supports Agent Skills.
+ClaudeSkills contains 13 Agent Skills. Each `SKILL.md` explains when to use the skill, where to find optional references and how to check the result.
 
-A prompt lets a model do something once, then dies with the conversation; a skill keeps the method around, so it can be reused, inspected, and improved.
+For example, Deck Studio can work directly from an approved outline. A product interview asks one decision at a time and waits for explicit approval before final delivery.
 
 [![validate](https://github.com/staruhub/ClaudeSkills/actions/workflows/validate.yml/badge.svg)](https://github.com/staruhub/ClaudeSkills/actions/workflows/validate.yml)
 [![release](https://img.shields.io/badge/release-1.0.1-2746d8)](https://github.com/staruhub/ClaudeSkills/releases/tag/1.0.1)
@@ -33,7 +33,7 @@ Then just tell your agent:
 Use deck-studio to turn this quarterly review into an 8-slide consulting deck
 ```
 
-Skills install to `~/.agents/skills/` by default, which most clients scan. For other ways to install, see [Install options](#install-options).
+Skills install to `~/.agents/skills/` by default. For the native Claude Code location, add `--client claude-code`. For other ways to install, see [Install options](#install-options).
 
 ## Skills
 
@@ -41,10 +41,10 @@ Four flagships:
 
 | Skill | What it does |
 |---|---|
-| [`deep-research`](skills/Geek-skills-deep-research/SKILL.md) | Research: scopes the question, gathers sources, registers each one, checks citations; hands back a report with references and limits |
-| [`product-manager`](skills/Geek-skills-product-manager/SKILL.md) | grill-me-to-doc: reads the repo first, asks one question per round, turns a vague idea into a product document. No code before the doc is approved; interruptions resume |
-| [`deck-studio`](skills/Geek-skills-deck-studio/SKILL.md) | Decks: outline, per-page briefs, registered layouts, visual checks; delivers content or per-slide visuals |
-| [`wechat-article-writer`](skills/Geek-skills-wechat-article-writer/SKILL.md) | WeChat articles: copy, image prompts, layout HTML — solo or as a pipeline. Never publishes for you |
+| [`deep-research`](skills/Geek-skills-deep-research/SKILL.md) | Cited briefs, full reports or updates. Checks registered links and states evidence limits. |
+| [`product-manager`](skills/Geek-skills-product-manager/SKILL.md) | Drafts or reviews PRDs. Decision interviews support resume, projects without a repo and explicit approval. |
+| [`deck-studio`](skills/Geek-skills-deck-studio/SKILL.md) | Outlines, editable decks or slide visuals. Reuses approved material and respects partial edits. |
+| [`wechat-article-writer`](skills/Geek-skills-wechat-article-writer/SKILL.md) | Writes copy, prepares image prompts or formats approved text as inline HTML. Never publishes. |
 
 Nine professional skills:
 
@@ -57,11 +57,11 @@ Nine professional skills:
 | [`security-audit`](skills/Geek-skills-security-audit/SKILL.md) | Reviews code and dependencies for security issues |
 | [`solution-architect`](skills/Geek-skills-solution-architect/SKILL.md) | System design, tech selection, architecture review |
 | [`threejs-performance`](skills/Geek-skills-threejs-performance/SKILL.md) | Diagnoses and tunes Three.js performance |
-| [`mineru-pdf-parser`](skills/Geek-skills-mineru-pdf-parser/SKILL.md) | Turns PDFs into Markdown or JSON with a local MinerU install |
+| [`mineru-pdf-parser`](skills/Geek-skills-mineru-pdf-parser/SKILL.md) | Uses an installed MinerU CLI and checks output files and page coverage where available. |
 | [`ai-sales-champion`](skills/Geek-skills-ai-sales-champion/SKILL.md) | Explains technical capability as business value a customer understands |
 | [`keqian-method`](skills/Geek-skills-keqian-method/SKILL.md) | A single-agent, SDD, quality-gated product development method |
 | [`xuefeng-method`](skills/Geek-skills-xuefeng-method/SKILL.md) | An open-behavior, model-driven AI-native product method |
-| [`c-drive-cleaner`](skills/Geek-skills-c-drive-cleaner/SKILL.md) | Windows C-drive cleanup, dry-run by default |
+| [`c-drive-cleaner`](skills/Geek-skills-c-drive-cleaner/SKILL.md) | Read-only Windows disk analysis. The old deletion option has been removed. |
 
 </details>
 
@@ -69,12 +69,14 @@ Experimental ones (exam prep, weather reports, podcast generation, and friends) 
 
 ## Verification
 
-Everything checkable is a script — run them yourself:
+The 118 routing records cover 13 skills and 114 distinct prompts. See the [blind comparison, misses and reproduction steps](verification/adaptive/README.md).
 
 ```bash
 python3 scripts/validate.py                  # structure checks for the 13 curated skills
-python3 scripts/run_routing_evals.py         # 91 routing cases
-python3 tests/task_b/run_contract_tests.py   # 17 contract cases across the four flagships
+python3 scripts/run_routing_evals.py         # 118 routing records
+npm ci --prefix tests/task_b --ignore-scripts
+tests/task_b/node_modules/.bin/playwright install chromium
+python3 tests/task_b/run_contract_tests.py --require-complete   # 17 contract cases across the four flagships
 ```
 
 You can also inspect the artifacts directly. deck-studio keeps its generators, rendered pages, rubrics, and review notes in the repo. Four of the 17 styles:
@@ -94,10 +96,10 @@ Self-test scores: the Constructivist example scored **7.1/10** on the repo's own
 |---|---|---|
 | `run_contract_tests.py` | 17 fixed cases covering the success, resume, and failure paths of all four flagships; Deck additionally runs real Chrome rendering and PPTX assembly | Output quality on a different model, real image generation, actual WeChat publishing |
 | `validate.py` | Directory structure of the 13 curated skills matches the repo contract | Real-business E2E for every skill |
-| `run_routing_evals.py` | Schema, target, uniqueness, and conflict checks pass for 91 routing cases across 10 skills | Routing accuracy when a real model runs it |
-| Python / Node compile checks | The repo's 13 Python files and 7 JavaScript files all parse | Network, external tools, production availability |
+| `run_routing_evals.py` | Schema, target, uniqueness, and conflict checks pass for 118 routing records across 13 skills | Routing accuracy when a real model runs it |
+| Python / Node compile checks | Bundled Python and JavaScript parse successfully | Network, external tools, production availability |
 
-Full record in [`verification/2026-07-31/README.md`](verification/2026-07-31/README.md).
+Historical record in [`verification/2026-07-31/README.md`](verification/2026-07-31/README.md).
 
 </details>
 

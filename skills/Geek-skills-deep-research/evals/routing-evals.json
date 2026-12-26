@@ -112,5 +112,19 @@
     "should_trigger": true,
     "expected_mode": "brief",
     "reason": "says 分析 but requires multi-source evidence and counter-evidence"
+  },
+  {
+    "id": "rt-19",
+    "prompt": "根据给出的三份独立测试报告，带出处，200 字内说该选哪种向量库。",
+    "should_trigger": true,
+    "reason": "concise evidence synthesis",
+    "expected_mode": "brief"
+  },
+  {
+    "id": "rt-20",
+    "prompt": "按上次的调研台账只更新结论发生变化的部分，保留新来源。",
+    "should_trigger": true,
+    "reason": "delta reuses evidence",
+    "expected_mode": "delta"
   }
 ]

@@ -3,7 +3,8 @@
 
 Usage:
   python3 scripts/run_routing_evals.py                 # L1: validate all eval files
-  python3 scripts/run_routing_evals.py --emit-prompts  # L2: print agent test bundle
+  python3 scripts/run_routing_evals.py --emit-prompts  # legacy, includes answers
+  python3 scripts/score_routing.py --export packet.json  # blind L2 run
 
 L1 checks (deterministic, exit 1 on error):
   - required fields: id / prompt / should_trigger / reason
@@ -48,9 +49,9 @@ def load_all():
     return out
 
 
-def read_description(skill: str) -> str:
+def read_description(skill: str, directory: Path = SKILLS_DIR) -> str:
     """Extract frontmatter description (single-line or folded '>') from SKILL.md."""
-    path = SKILLS_DIR / f"{PREFIX}{skill}" / "SKILL.md"
+    path = directory / f"{PREFIX}{skill}" / "SKILL.md"
     if not path.exists():
         return "(SKILL.md not found)"
     text = path.read_text(encoding="utf-8")
@@ -77,15 +78,31 @@ def read_description(skill: str) -> str:
 def validate(data) -> int:
     errors, warnings = [], []
     seen_ids = {}
-    prompt_truth = {}  # prompt -> [(skill, should_trigger, boundary)]
+    prompt_truth = {}  # prompt -> [(target, boundary, mode)]
 
+    for folder in sorted(SKILLS_DIR.glob(f"{PREFIX}*/SKILL.md")):
+        if short_name(folder.parent.name) not in data:
+            errors.append(f"{folder.parent.name}: missing routing evals")
     for skill, (path, cases) in data.items():
         rel = path.relative_to(REPO)
         if not isinstance(cases, list):
             errors.append(f"{rel}: top level must be a JSON array")
             continue
+        if not cases:
+            errors.append(f"{rel}: empty eval set")
         for case in cases:
-            cid = case.get("id", "<missing-id>")
+            if not isinstance(case, dict):
+                errors.append(f"{rel}: case must be an object")
+                continue
+            if not all(isinstance(case.get(k), str) and case[k].strip() for k in ("id", "prompt", "reason")):
+                errors.append(f"{rel}: id, prompt and reason must be nonempty strings")
+                continue
+            cid = case["id"]
+            if "boundary" in case and not isinstance(case["boundary"], bool):
+                errors.append(f"{rel}:{cid}: boundary must be boolean")
+            for field in ("route_to", "expected_mode"):
+                if field in case and (not isinstance(case[field], str) or not case[field].strip()):
+                    errors.append(f"{rel}:{cid}: invalid {field}")
             missing = REQUIRED - case.keys()
             if missing:
                 errors.append(f"{rel}:{cid}: missing fields {sorted(missing)}")
@@ -99,24 +116,31 @@ def validate(data) -> int:
             seen_ids[cid] = skill
 
             route = case.get("route_to")
-            if route and route != "none":
+            if route and case.get("should_trigger"):
+                errors.append(f"{rel}:{cid}: positive case cannot redirect")
+            if isinstance(route, str) and route and route != "none":
                 target = SKILLS_DIR / f"{PREFIX}{route}"
                 if not target.is_dir():
                     errors.append(f"{rel}:{cid}: route_to '{route}' has no skill directory")
                 elif not (target / "evals" / "routing-evals.json").exists():
                     warnings.append(f"{rel}:{cid}: route_to '{route}' has no evals yet (mirror missing)")
 
-            prompt_truth.setdefault(case.get("prompt", ""), []).append(
-                (skill, case.get("should_trigger"), bool(case.get("boundary")))
-            )
+            expected = skill if case.get("should_trigger") else route or "none"
+            if isinstance(expected, str) and isinstance(case.get("expected_mode", ""), str):
+                prompt_truth.setdefault(case["prompt"], []).append(
+                    (expected, bool(case.get("boundary")), case.get("expected_mode"))
+                )
 
     for prompt, hits in prompt_truth.items():
-        trues = [h for h in hits if h[1]]
-        if len(trues) > 1 and not all(h[2] for h in trues):
-            names = ", ".join(f"{s}" for s, _, _ in trues)
-            errors.append(f"conflict: prompt claimed true by [{names}] without boundary flag: {prompt[:40]}...")
+        targets = {target for target, _, _ in hits}
+        if len(targets) > 1 and not all(boundary for _, boundary, _ in hits):
+            errors.append(f"conflict: {sorted(targets)} without boundary flag: {prompt[:40]}...")
+        for target in targets:
+            modes = {mode for name, _, mode in hits if target == name and mode}
+            if len(modes) > 1:
+                errors.append(f"conflicting modes for {target}: {prompt[:40]}...")
 
-    total = sum(len(c) for _, c in data.values())
+    total = sum(len(c) for _, c in data.values() if isinstance(c, list))
     print(f"checked {total} cases across {len(data)} skills")
     for w in warnings:
         print(f"WARN  {w}")

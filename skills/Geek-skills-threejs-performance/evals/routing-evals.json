@@ -1,0 +1,41 @@
+[
+  {
+    "id": "three-01",
+    "prompt": "我们用 Three.js 做 3D 打印预览，首屏要等 8 秒，帮我查瓶颈。",
+    "should_trigger": true,
+    "reason": "3D resource loading"
+  },
+  {
+    "id": "three-02",
+    "prompt": "R3F 反复打开关闭同一模型后显存一直涨，怎么定位？",
+    "should_trigger": true,
+    "reason": "resource lifetime"
+  },
+  {
+    "id": "three-03",
+    "prompt": "Three.js 画 2 万棵树，旋转就掉帧，适合改成实例化吗？",
+    "should_trigger": true,
+    "reason": "rendering cost"
+  },
+  {
+    "id": "three-04",
+    "prompt": "给我设计一款用来打印的 3D 公仔。",
+    "should_trigger": false,
+    "reason": "asset creation",
+    "route_to": "none"
+  },
+  {
+    "id": "three-05",
+    "prompt": "我想学 WebGL，先用一句话解释着色器。",
+    "should_trigger": false,
+    "reason": "basic definition",
+    "route_to": "none"
+  },
+  {
+    "id": "three-06",
+    "prompt": "这个普通 React 表单输入卡顿，没用任何 3D 库。",
+    "should_trigger": false,
+    "reason": "unrelated web UI",
+    "route_to": "none"
+  }
+]
