@@ -10,7 +10,7 @@ Example:
     --output-type full \
     --stakes medium \
     --orchestration lead+subagents \
-    --skill-version 8.0 \
+    --as-of 2026-07-30 \
     --output workspace/run-summary.json
 """
 
@@ -19,7 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -89,7 +89,10 @@ def main() -> None:
     parser.add_argument("--output-type", required=True, choices=["brief", "full", "delta"])
     parser.add_argument("--stakes", required=True, choices=["low", "medium", "high"])
     parser.add_argument("--orchestration", required=True, help="single-agent / lead+subagents / delta")
-    parser.add_argument("--skill-version", default="8.0")
+    header = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text(encoding="utf-8")
+    version = re.search(r"^version: (\S+)$", header, re.MULTILINE)
+    parser.add_argument("--skill-version", default=version[1] if version else None)
+    parser.add_argument("--as-of", type=date.fromisoformat, help="Evidence cutoff YYYY-MM-DD")
     parser.add_argument("--search-count", type=int, default=None)
     parser.add_argument("--fetch-count", type=int, default=None)
     parser.add_argument("--used-subagents", action="store_true")
@@ -111,6 +114,7 @@ def main() -> None:
 
     summary = {
         "skill_version": args.skill_version,
+        "as_of": args.as_of.isoformat() if args.as_of else None,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "output_type": args.output_type,
         "stakes": args.stakes,

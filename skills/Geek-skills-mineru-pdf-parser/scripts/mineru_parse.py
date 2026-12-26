@@ -1,301 +1,189 @@
 #!/usr/bin/env python3
-"""
-MinerU PDF Parser Script
-
-将PDF文档解析为Markdown/JSON格式的封装脚本。
-支持单文件解析、批量解析、多种输出格式。
-
-用法:
-    python mineru_parse.py input.pdf -o output/
-    python mineru_parse.py ./pdfs/ -o output/ --batch
-    python mineru_parse.py input.pdf -o output/ --backend vlm
-"""
+"""用已安装的 MinerU 转换整份 PDF，逐份核实新产物。"""
 
 import argparse
-import logging
-import os
-import sys
-from pathlib import Path
-from typing import Optional, List
 import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
 
-# 配置日志
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+
+ENV = dict(os.environ, MINERU_MODEL_SOURCE="local", MINERU_UPDATE_CHECK_ENABLED="false",
+           HF_HUB_OFFLINE="1", NO_COLOR="1", COLUMNS="160")
 
 
-def check_mineru_installed() -> bool:
-    """检查MinerU是否已安装"""
+def help_text(*cmd):
+    if not shutil.which(cmd[0]):
+        return ""
+    result = subprocess.run([*cmd, "--help"], env=ENV, capture_output=True,
+                            text=True, errors="replace", timeout=30)
+    return result.stdout + result.stderr if result.returncode == 0 else ""
+
+
+def has(help_output, flag):
+    return re.search(r"(?<![\w-])" + re.escape(flag) + r"(?![\w-])", help_output)
+
+
+def detect(args):
+    if not (args.backend or args.lang):
+        kit = help_text("mineru-kit", "parse")
+        if has(kit, "--format") and has(kit, "-o") and "zip" in kit.lower():
+            pages = ["--pages", "all"] if has(kit, "--pages") else []
+            return "kit", [*pages, "--format", "zip"]
+        if args.format == "markdown":
+            library = help_text("mineru", "parse")
+            if has(library, "--pages") and has(library, "-o"):
+                return "library", ["--pages", "all"]
+
+    legacy = help_text("mineru")
+    if not (has(legacy, "-p") and has(legacy, "-o")):
+        raise ValueError("未找到支持所需选项的 MinerU。请检查 mineru-kit parse --help "
+                         "或 mineru --help。仅文档库模式时需指定 --format markdown。")
+    flags = []
+    if args.backend:
+        names = [args.backend, args.backend + "-auto-engine"]
+        backend = next((name for name in names if has(legacy, name)), None)
+        if not has(legacy, "--backend") or not backend:
+            raise ValueError("旧版帮助未列出所选后端")
+        flags += ["--backend", backend]
+    if args.lang:
+        if not has(legacy, "--lang"):
+            raise ValueError("旧版帮助未列出 --lang")
+        flags += ["--lang", args.lang]
+    return "legacy", flags
+
+
+def page_count(pdf):
+    if shutil.which("pdfinfo"):
+        result = subprocess.run(["pdfinfo", str(pdf)], env=dict(ENV, LC_ALL="C"),
+                                text=True, errors="replace", capture_output=True, timeout=30)
+        match = re.search(r"^Pages:\s+(\d+)\s*$", result.stdout, re.M)
+        if result.returncode == 0 and match:
+            return int(match[1])
     try:
-        import mineru
-        return True
-    except ImportError:
-        return False
+        import pypdfium2
+        with pypdfium2.PdfDocument(str(pdf)) as document:
+            return len(document)
+    except (ImportError, RuntimeError, ValueError) as exc:
+        raise ValueError("无法获取页数，请检查 PDF 及 pdfinfo 或 pypdfium2") from exc
 
 
-def install_mineru():
-    """安装MinerU"""
-    logger.info("Installing MinerU...")
-    os.system("pip install uv && uv pip install -U 'mineru[all]'")
-    logger.info("Downloading models...")
-    os.system("mineru-models-download")
+def parse(pdf, work, mode, flags):
+    if mode == "legacy":
+        cmd = ["mineru", "-p", pdf, "-o", work]
+    elif mode == "kit":
+        archive = work / "result.zip"
+        cmd = ["mineru-kit", "parse", pdf, "-o", archive]
+    else:
+        cmd = ["mineru", "parse", pdf, "-o", work / (pdf.stem + ".md")]
+    subprocess.run([*cmd, *flags], env=ENV, check=True)
+    if mode == "kit":
+        with zipfile.ZipFile(archive) as bundle:
+            for item in bundle.infolist():
+                name = item.filename
+                if ".." in Path(name).parts or name.startswith("/") or "\\" in name or ":" in name:
+                    raise ValueError("压缩包内路径异常")
+                bundle.extract(item, work)
+        archive.unlink()
 
 
-def parse_single_pdf(
-    input_path: str,
-    output_dir: str,
-    backend: str = "hybrid",
-    lang: Optional[str] = None,
-    output_format: str = "all"
-) -> dict:
-    """
-    解析单个PDF文件
-    
-    Args:
-        input_path: PDF文件路径
-        output_dir: 输出目录
-        backend: 解析后端 (pipeline/vlm/hybrid)
-        lang: OCR语言代码
-        output_format: 输出格式 (markdown/json/all)
-    
-    Returns:
-        解析结果信息字典
-    """
-    from mineru import MinerU
-    
-    logger.info(f"Parsing: {input_path}")
-    
-    # 创建输出目录
-    Path(output_dir).mkdir(parents=True, exist_ok=True)
-    
-    # 初始化MinerU
-    mineru = MinerU(backend=backend)
-    if lang:
-        mineru.lang = lang
-    
-    # 解析PDF
-    try:
-        result = mineru.parse(input_path)
-        
-        # 保存结果
-        pdf_name = Path(input_path).stem
-        
-        if output_format in ("markdown", "all"):
-            md_path = Path(output_dir) / f"{pdf_name}.md"
-            with open(md_path, "w", encoding="utf-8") as f:
-                f.write(result.to_markdown())
-            logger.info(f"Saved Markdown: {md_path}")
-        
-        if output_format in ("json", "all"):
-            json_path = Path(output_dir) / f"{pdf_name}_content_list.json"
-            with open(json_path, "w", encoding="utf-8") as f:
-                json.dump(result.to_json(), f, ensure_ascii=False, indent=2)
-            logger.info(f"Saved JSON: {json_path}")
-        
-        # 保存图像
-        images = result.get_images()
-        if images:
-            img_dir = Path(output_dir) / "images"
-            img_dir.mkdir(exist_ok=True)
-            for i, img in enumerate(images):
-                img_path = img_dir / f"image_{i}.png"
-                img.save(img_path)
-            logger.info(f"Saved {len(images)} images")
-        
-        return {
-            "status": "success",
-            "input": input_path,
-            "output_dir": output_dir,
-            "pages": len(result.to_json().get("pages", [])),
-            "images": len(images) if images else 0
-        }
-        
-    except Exception as e:
-        logger.error(f"Error parsing {input_path}: {e}")
-        return {
-            "status": "error",
-            "input": input_path,
-            "error": str(e)
-        }
+def require_file(work, pattern):
+    files = [p for p in work.rglob(pattern) if p.is_file()]
+    if len(files) != 1 or not files[0].read_text(encoding="utf-8").strip():
+        raise ValueError(f"{pattern} 缺失、为空或匹配到多个文件")
+    return files[0]
 
 
-def parse_batch(
-    input_dir: str,
-    output_dir: str,
-    backend: str = "hybrid",
-    lang: Optional[str] = None,
-    output_format: str = "all",
-    workers: int = 4
-) -> List[dict]:
-    """
-    批量解析PDF文件
-    
-    Args:
-        input_dir: 包含PDF文件的目录
-        output_dir: 输出目录
-        backend: 解析后端
-        lang: OCR语言代码
-        output_format: 输出格式
-        workers: 并发数
-    
-    Returns:
-        所有解析结果列表
-    """
-    from concurrent.futures import ThreadPoolExecutor, as_completed
-    
-    # 获取所有PDF文件
-    pdf_files = list(Path(input_dir).glob("*.pdf"))
-    logger.info(f"Found {len(pdf_files)} PDF files")
-    
-    if not pdf_files:
-        logger.warning("No PDF files found")
-        return []
-    
-    results = []
-    
-    def process_one(pdf_path):
-        pdf_output = Path(output_dir) / pdf_path.stem
-        return parse_single_pdf(
-            str(pdf_path),
-            str(pdf_output),
-            backend=backend,
-            lang=lang,
-            output_format=output_format
-        )
-    
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        futures = {executor.submit(process_one, pdf): pdf for pdf in pdf_files}
-        
-        for future in as_completed(futures):
-            pdf = futures[future]
-            try:
-                result = future.result()
-                results.append(result)
-                if result["status"] == "success":
-                    logger.info(f"Completed: {pdf.name}")
-                else:
-                    logger.error(f"Failed: {pdf.name}")
-            except Exception as e:
-                logger.error(f"Exception processing {pdf.name}: {e}")
-                results.append({
-                    "status": "error",
-                    "input": str(pdf),
-                    "error": str(e)
-                })
-    
-    # 统计
-    success = sum(1 for r in results if r["status"] == "success")
-    failed = len(results) - success
-    logger.info(f"Batch complete: {success} success, {failed} failed")
-    
-    return results
+def verify(work, mode, fmt, count):
+    paths = []
+    if fmt != "json":
+        paths.append(require_file(work, "*.md"))
+    if mode != "library":
+        if mode == "kit":
+            metadata = require_file(work, "middle_json.json")
+            content = require_file(work, "structured_content.json") if fmt != "markdown" else None
+        else:
+            metadata = require_file(work, "*_middle.json")
+            content = require_file(work, "*_content_list.json") if fmt != "markdown" else None
+
+        for file in (metadata, content):
+            if not file:
+                continue
+            data = json.loads(file.read_text(encoding="utf-8"))
+            if mode == "legacy" and file == content:
+                if not isinstance(data, list) or not data:
+                    raise ValueError("旧版内容列表为空或格式错误")
+                continue
+            key = "pages" if mode == "kit" else "pdf_info"
+            pages = data.get(key) if isinstance(data, dict) else None
+            if not isinstance(pages, list) or data.get("is_full_document") is False:
+                raise ValueError(f"{file.name} 无完整页码记录")
+            if len(pages) != count or any(
+                not isinstance(p, dict) or type(p.get("page_idx")) is not int or p["page_idx"] != i
+                for i, p in enumerate(pages)
+            ):
+                raise ValueError(f"{file.name} 页码不完整或错序，原件 {count} 页，得到 {len(pages)} 页")
+            if mode == "kit" and file == content and not any(p.get("blocks") for p in pages):
+                raise ValueError("所有页面的正文块都为空")
+        if content:
+            paths.append(content)
+    return [p.relative_to(work) for p in paths]
+
+
+def convert(pdf, output, mode, flags, fmt):
+    target = output / pdf.stem
+    if target.exists() or target.is_symlink():
+        raise ValueError(f"目标已存在，拒绝覆盖 {target}")
+    count = page_count(pdf)
+    if count < 1:
+        raise ValueError("PDF 没有可用页面")
+    with tempfile.TemporaryDirectory(dir=output) as tmp:
+        work = Path(tmp)
+        parse(pdf, work, mode, flags)
+        paths = verify(work, mode, fmt, count)
+        work.rename(target)
+    status = "已请求全部页面，覆盖待核验" if mode == "library" else "页码已核对"
+    print(f"{pdf.name}（原件 {count} 页，{status}）", *(target / p for p in paths))
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="MinerU PDF Parser - Convert PDF to Markdown/JSON",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-  %(prog)s document.pdf -o output/
-  %(prog)s ./pdfs/ -o output/ --batch
-  %(prog)s paper.pdf -o output/ --backend vlm
-  %(prog)s scanned.pdf -o output/ --lang ch
-        """
-    )
-    
-    parser.add_argument(
-        "input",
-        help="Input PDF file or directory (with --batch)"
-    )
-    parser.add_argument(
-        "-o", "--output",
-        required=True,
-        help="Output directory"
-    )
-    parser.add_argument(
-        "--backend",
-        choices=["pipeline", "vlm", "hybrid"],
-        default="hybrid",
-        help="Parsing backend (default: hybrid)"
-    )
-    parser.add_argument(
-        "--lang",
-        help="OCR language code (e.g., ch, en, ja)"
-    )
-    parser.add_argument(
-        "--format",
-        choices=["markdown", "json", "all"],
-        default="all",
-        help="Output format (default: all)"
-    )
-    parser.add_argument(
-        "--batch",
-        action="store_true",
-        help="Batch process all PDFs in directory"
-    )
-    parser.add_argument(
-        "--workers",
-        type=int,
-        default=4,
-        help="Number of workers for batch processing (default: 4)"
-    )
-    parser.add_argument(
-        "--install",
-        action="store_true",
-        help="Install MinerU if not present"
-    )
-    
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("input", type=Path)
+    parser.add_argument("-o", "--output", type=Path, required=True, help="输出目录")
+    parser.add_argument("--format", choices=["markdown", "json", "all"], default="all")
+    parser.add_argument("--batch", action="store_true", help="逐份转换指定目录中的 PDF")
+    parser.add_argument("--lang", help="旧版 OCR 语言")
+    parser.add_argument("--backend", choices=["pipeline", "vlm", "hybrid",
+                                             "vlm-auto-engine", "hybrid-auto-engine"],
+                        help="旧版本地后端")
     args = parser.parse_args()
-    
-    # 检查安装
-    if not check_mineru_installed():
-        if args.install:
-            install_mineru()
-        else:
-            logger.error("MinerU not installed. Run with --install or:")
-            logger.error("  pip install uv && uv pip install -U 'mineru[all]'")
-            sys.exit(1)
-    
-    # 执行解析
-    if args.batch:
-        if not Path(args.input).is_dir():
-            logger.error("--batch requires a directory as input")
-            sys.exit(1)
-        results = parse_batch(
-            args.input,
-            args.output,
-            backend=args.backend,
-            lang=args.lang,
-            output_format=args.format,
-            workers=args.workers
-        )
-    else:
-        if not Path(args.input).is_file():
-            logger.error(f"Input file not found: {args.input}")
-            sys.exit(1)
-        result = parse_single_pdf(
-            args.input,
-            args.output,
-            backend=args.backend,
-            lang=args.lang,
-            output_format=args.format
-        )
-        results = [result]
-    
-    # 输出摘要
-    print("\n" + "="*50)
-    print("SUMMARY")
-    print("="*50)
-    for r in results:
-        status = "✓" if r["status"] == "success" else "✗"
-        print(f"{status} {r['input']}")
-        if r["status"] == "error":
-            print(f"  Error: {r['error']}")
+    try:
+        source = args.input.resolve()
+        candidates = source.iterdir() if args.batch else [source]
+        files = sorted(p for p in candidates if p.is_file() and p.suffix.lower() == ".pdf")
+        if not files:
+            parser.error("未找到 PDF 文件，目录输入需要 --batch")
+        mode, flags = detect(args)
+        output = args.output.resolve()
+        output.mkdir(parents=True, exist_ok=True)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        parser.error(str(exc))
+
+    failures = 0
+    for pdf in files:
+        try:
+            convert(pdf, output, mode, flags, args.format)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError,
+                zipfile.BadZipFile) as exc:
+            failures += 1
+            print(f"失败 {pdf.name} | {exc}", file=sys.stderr)
+    return int(failures > 0)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -58,5 +58,19 @@
     "should_trigger": true,
     "expected_mode": "grill-me-to-doc",
     "reason": "恢复 grill-me-to-doc 会话"
+  },
+  {
+    "id": "pm-10",
+    "prompt": "只评审这条验收标准：生成超时应保留草稿。别开启需求访谈。",
+    "should_trigger": true,
+    "reason": "bounded review",
+    "expected_mode": "review"
+  },
+  {
+    "id": "pm-11",
+    "prompt": "沿用我给的目标和场景，写一个最小 PRD，未知的写待定。",
+    "should_trigger": true,
+    "reason": "direct PRD",
+    "expected_mode": "prd"
   }
 ]

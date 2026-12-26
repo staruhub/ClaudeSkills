@@ -44,5 +44,11 @@
     "should_trigger": true,
     "boundary": true,
     "reason": "两可：话术/价值包装归本 skill，但'做 PPT'成品归 deck-studio；本 skill 出内容与话术，视觉成品移交 deck-studio"
+  },
+  {
+    "id": "asc-08",
+    "prompt": "日常工时里录单占两成，AI 可以把录单时间缩短一半，给客户怎么讲节省比例？",
+    "should_trigger": true,
+    "reason": "distinguish task from total savings"
   }
 ]

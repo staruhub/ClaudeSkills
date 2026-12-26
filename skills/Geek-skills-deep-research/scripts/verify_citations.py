@@ -1,68 +1,49 @@
 #!/usr/bin/env python3
 """
-Citation Verifier V2 — Check report citations against source pool.
+Citation Verifier — Check report citations against source pool.
 
 Usage:
     python verify_citations.py report.md sources.json [--output results.json]
 
 Checks:
-1. Every [n] in report has a matching reference entry
+1. At least one inline citation, and every [n] has a reference entry
 2. Every reference URL exists in the source pool (not invented)
 3. No dangling references (in list but never cited)
 4. Citation numbering is sequential with no gaps
 5. Source concentration check (no single source > 25%)
 
-URL matching uses domain + path segments for robust comparison,
-not naive prefix matching.
+Only registered HTTP(S) resources pass URL checks. References without
+URLs require manual review. No network requests are made.
 """
 
 import json
 import re
 import sys
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+from urllib.parse import urlsplit, urlunsplit
 
 
 def normalize_url(url: str) -> str:
-    """Normalize URL for comparison while preserving valid query syntax."""
-    parsed = urlparse(url.strip().rstrip("/").lower())
-    kept_query = [
-        (key, value)
-        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
-        if not (
-            key.startswith("utm_")
-            or key in {"ref", "source", "fbclid", "gclid"}
-        )
-    ]
-    normalized = parsed._replace(
-        netloc=parsed.netloc.lower(),
-        query=urlencode(kept_query, doseq=True),
-        fragment="",
-    )
-    return urlunparse(normalized).rstrip("/")
+    """Preserve resource identity. An empty result cannot enter the pool."""
+    try:
+        parsed = urlsplit(url.strip())
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return ""
+    except ValueError:
+        return ""
 
-
-def get_url_signature(url: str) -> tuple:
-    """Extract (domain, all path segments) for robust matching.
-
-    Instead of comparing full URLs (which may differ in query params,
-    trailing slashes, or protocol), we compare the domain and first 3
-    path segments. This catches:
-    - Same article with different tracking params
-    - HTTP vs HTTPS variants
-    - With/without www prefix
-
-    The complete path is retained. Matching only the first few path segments can
-    accept a different article from the same section.
-    """
-    parsed = urlparse(url.lower())
-    hostname = parsed.hostname or ""
-    # Remove www prefix for comparison
-    if hostname.startswith("www."):
-        hostname = hostname[4:]
-
-    path_parts = [p for p in parsed.path.split("/") if p]
-    return (hostname, tuple(path_parts))
+    # Keep raw values, case, ordering and repeated keys. Even "ref" and
+    # "source" can identify different revisions or underlying records.
+    query = []
+    for field in parsed.query.split("&"):
+        key = field.partition("=")[0].lower()
+        if not key.startswith("utm_") and key not in {"fbclid", "gclid"}:
+            query.append(field)
+    # Ordinary anchors point into one document. Hash routes can select another.
+    fragment = parsed.fragment if parsed.fragment.startswith(("/", "!")) else ""
+    return urlunsplit((
+        parsed.scheme, parsed.netloc.lower(), parsed.path or "/", "&".join(query), fragment
+    ))
 
 
 def extract_inline_citations(report_text: str) -> dict:
@@ -108,71 +89,20 @@ def extract_references(report_text: str) -> dict:
         r"\[(\d+)\]\s*(.*?)(?=\n\[|\n##|\Z)", ref_section, flags=re.DOTALL
     ):
         num = int(match.group(1))
-        entry = match.group(2).strip()
+        # Separate adjacent Markdown links before scanning their targets.
+        entry = match.group(2).replace(")[", ") [")
 
-        # Extract URL from entry
-        url_match = re.search(r"https?://[^\s\)>\"]+", entry)
-        url = url_match.group(0).rstrip(".,;") if url_match else None
-
-        references[num] = {"entry": entry, "url": url}
+        # Check all links, including additional links under a repeated number.
+        urls = references.setdefault(num, [])
+        for raw in re.findall(r'https?://[^\s<>"]+', entry, flags=re.IGNORECASE):
+            url = raw.rstrip(".,;。，；")
+            # Strip Markdown link delimiters without losing balanced URL parentheses.
+            excess = url.count(")") - url.count("(")
+            if excess > 0:
+                url = url[:max(len(url.rstrip(")")), len(url) - excess)]
+            urls.append(url)
 
     return references
-
-
-def load_source_pool(sources: list) -> dict:
-    """Build URL lookup structures from source pool.
-
-    Returns dict with:
-    - normalized: set of normalized URLs for exact matching
-    - signatures: set of (domain, path_segments) tuples for fuzzy matching
-    - url_map: signature → original URL for reference
-    """
-    normalized = set()
-    signatures = set()
-    url_map = {}
-
-    for s in sources:
-        url = s.get("url", "")
-        if url:
-            norm = normalize_url(url)
-            normalized.add(norm)
-            sig = get_url_signature(url)
-            signatures.add(sig)
-            url_map[sig] = url
-
-    return {
-        "normalized": normalized,
-        "signatures": signatures,
-        "url_map": url_map,
-    }
-
-
-def match_url(ref_url: str, pool: dict) -> str:
-    """Check if URL matches the source pool.
-
-    Returns:
-    - "exact" if normalized URL matches
-    - "signature" if domain + path segments match (likely same article)
-    - "domain_only" if only domain matches (suspicious)
-    - "none" if no match (likely invented)
-    """
-    norm = normalize_url(ref_url)
-    if norm in pool["normalized"]:
-        return "exact"
-
-    sig = get_url_signature(ref_url)
-
-    # Check signature match (domain + first 3 path segments)
-    if sig in pool["signatures"]:
-        return "signature"
-
-    # Check domain-only match (weaker — flag as warning)
-    ref_domain = sig[0]
-    pool_domains = {s[0] for s in pool["signatures"]}
-    if ref_domain in pool_domains:
-        return "domain_only"
-
-    return "none"
 
 
 def verify(report_path: str, sources_path: str) -> dict:
@@ -182,12 +112,20 @@ def verify(report_path: str, sources_path: str) -> dict:
 
     inline = extract_inline_citations(report_text)
     refs = extract_references(report_text)
-    pool = load_source_pool(sources)
+    pool = {normalize_url(source["url"]) for source in sources if source.get("url")}
+    pool.discard("")
 
     issues = []
     warnings = []
 
     # Check 1: Every inline [n] has a reference entry
+    if not inline:
+        issues.append({
+            "type": "NO_CITATIONS",
+            "severity": "critical",
+            "message": "No numbered inline citations were found",
+            "fix": "Cite the supporting sources with [n] in the draft body",
+        })
     for num in sorted(inline.keys()):
         if num not in refs:
             issues.append({
@@ -198,38 +136,25 @@ def verify(report_path: str, sources_path: str) -> dict:
                 "fix": f"Add reference entry for [{num}] or remove citation",
             })
 
-    # Check 2: Every reference URL exists in source pool (improved matching)
-    for num, ref in sorted(refs.items()):
-        if ref["url"]:
-            match_type = match_url(ref["url"], pool)
-
-            if match_type == "exact" or match_type == "signature":
-                pass  # Good — URL verified
-            elif match_type == "domain_only":
-                warnings.append({
-                    "type": "DOMAIN_ONLY_MATCH",
-                    "severity": "warning",
-                    "citation": num,
-                    "url": ref["url"],
-                    "message": f"[{num}] URL domain matches source pool but specific path differs — may be a different article from the same site",
-                    "fix": "Verify this is the correct article, not a different page from the same domain",
-                })
-            elif match_type == "none":
+    # Check 2: Every HTTP(S) link must identify an approved resource.
+    for num, urls in sorted(refs.items()):
+        for url in urls:
+            if normalize_url(url) not in pool:
                 issues.append({
                     "type": "INVENTED_URL",
                     "severity": "critical",
                     "citation": num,
-                    "url": ref["url"],
-                    "message": f"[{num}] URL not found in source pool — possible hallucination",
-                    "fix": "REMOVE this citation or replace with verified URL from search results",
+                    "url": url,
+                    "message": f"[{num}] URL does not match an approved source",
+                    "fix": "Check the full path and query against the source registry",
                 })
-        else:
+        if not urls:
             warnings.append({
                 "type": "MISSING_URL",
                 "severity": "warning",
                 "citation": num,
                 "message": f"[{num}] reference has no URL",
-                "fix": "Add URL or note that source is offline/print",
+                "fix": "Add an approved URL or manually verify the offline source against the registry",
             })
 
     # Check 3: Dangling references (in list but never cited)
@@ -247,13 +172,11 @@ def verify(report_path: str, sources_path: str) -> dict:
     if inline or refs:
         all_nums = sorted(set(list(inline.keys()) + list(refs.keys())))
         if all_nums:
-            expected = list(range(1, max(all_nums) + 1))
-            gaps = set(expected) - set(all_nums)
-            if gaps:
+            if any(number != i for i, number in enumerate(all_nums, 1)):
                 issues.append({
                     "type": "NUMBERING_GAP",
                     "severity": "minor",
-                    "message": f"Citation numbering has gaps: {sorted(gaps)}",
+                    "message": "Citation numbers must be sequential starting at 1",
                     "fix": "Renumber citations sequentially",
                 })
 

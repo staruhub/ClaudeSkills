@@ -11,11 +11,11 @@ Before celebrating the output, confirm the skill should have been used at all.
 
 ### Pass when
 - the task truly needed multi-source synthesis or a reusable research artifact
-- the user wanted a brief/report, not just a quick answer
+- the answer gives enough evidence for the decision, even in a very short brief
 - the selected output type (brief/full/delta) fits the request
 
 ### Fail when
-- the task was a simple lookup or short answer
+- a single lookup or a summary of supplied text would have answered the question
 - the skill produced a giant report where a paragraph would do
 - the skill was triggered by generic words like “分析” without real research need
 
@@ -32,14 +32,18 @@ Check the evidence trail.
 
 ### Required artifacts by mode
 
-| Artifact | Brief | Full | Delta |
-|---|---|---|---|
-| `research-plan.md` | Yes | Yes | Yes |
-| task notes | Optional (single-agent inline ok) | Yes | Yes |
-| `registry.md` | Yes | Yes | Yes |
-| `draft.md` | Yes | Yes | Yes |
-| `evaluation.md` | Optional | Recommended / Required for higher stakes | Optional |
-| `run-summary.json` | Yes | Yes | Yes |
+| Artifact | Short, low-risk brief | Other brief | Full | Delta |
+|---|---|---|---|---|
+| `research-plan.md` | Inline scope | Yes | Yes | Yes |
+| task notes | Inline evidence | Optional (single-agent inline ok) | Yes | Yes |
+| `registry.md` | Inline claim-to-source links | Yes | Yes | Yes |
+| `draft.md` | Answer in chat | Yes | Yes | Yes |
+| `evaluation.md` | Brief self-check | Optional | Recommended / Required for higher stakes | Optional |
+| `run-summary.json` | Inline limitations | Yes | Yes | Yes |
+
+For a short, low-risk brief, check each key claim against the linked source
+and state any material uncertainty in the answer. Keep this evidence inline
+unless the user asks for files or a reusable audit trail.
 
 ### Pass when
 - objectives and scope are written down
@@ -74,7 +78,18 @@ Check the evidence trail.
 - evidence strength matches claim strength
 
 ### Use scripts
-- `scripts/verify_citations.py`
+- For file-based drafts, run `python3 scripts/verify_citations.py draft.md sources.json`.
+  Include at least one inline `[n]` and matching numbered entries under
+  `## References` or `## 参考文献`. The user-facing brief can stay concise.
+- Register each approved HTTP(S) URL in `sources.json`. All links in each
+  reference must match. The verifier ignores host and scheme capitalization,
+  ordinary page anchors and tracking keys (`utm_*`, `fbclid`, `gclid`). It keeps
+  the protocol, port, path case, hash routes (`#/`, `#!`) and remaining query
+  fields in order, including resource IDs. Register a verified alternate URL
+  explicitly if a site redirects or rewrites it.
+- Review `MISSING_URL` warnings by hand. Match offline sources to the approved
+  registry using the title, edition and page. The script checks local citation
+  structure and URL identity. It cannot verify reachability or claim support.
 - `scripts/source_evaluator.py` as a helper
 
 ### Fix
@@ -152,7 +167,9 @@ Track:
 
 ## Gate 5 — Observability and learning
 
-A production skill should leave behind enough structure to debug regressions.
+For the inline brief allowed by Gate 1, check that the answer links evidence
+to the main claims and records any limits. Use the checks below for runs
+with a saved audit trail.
 
 ### Pass when
 - `run-summary.json` exists
